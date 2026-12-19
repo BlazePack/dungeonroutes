@@ -1,21 +1,21 @@
 package com.github.blazepack.dungeonroutes.features
 
 import com.github.blazepack.dungeonroutes.route.*
-import com.github.synnerz.devonian.api.WorldUtils
-import com.github.synnerz.devonian.api.dungeon.ComponentPosition
-import com.github.synnerz.devonian.api.dungeon.DungeonClass
-import com.github.synnerz.devonian.api.dungeon.DungeonRoom
-import com.github.synnerz.devonian.api.dungeon.DungeonScanner
-import com.github.synnerz.devonian.api.dungeon.Dungeons
-import com.github.synnerz.devonian.api.dungeon.mapEnums.CheckmarkTypes
-import com.github.synnerz.devonian.api.dungeon.mapEnums.RoomTypes
+import com.github.blazepack.dungeonroutes.dungeon.ComponentPosition
+import com.github.blazepack.dungeonroutes.dungeon.DungeonClass
+import com.github.blazepack.dungeonroutes.dungeon.DungeonRoom
+import com.github.blazepack.dungeonroutes.dungeon.DungeonScanner
+import com.github.blazepack.dungeonroutes.dungeon.Dungeons
+import com.github.blazepack.dungeonroutes.dungeon.mapEnums.CheckmarkTypes
+import com.github.blazepack.dungeonroutes.dungeon.mapEnums.RoomTypes
+import com.github.blazepack.dungeonroutes.util.WorldUtils
 
 /**
- * Bridges Devonian's dungeon scanner to the pure route planner and holds the current plan.
+ * Bridges the dungeon scanner (copied from Devonian) to the pure route planner and holds the current plan.
  *
  * Before the run starts the plan is recomputed about once a second (the map and party are still
  * filling in). Once Mort hands out the map and the whole layout has been scanned, the plan is locked
- * so nobody's route changes mid-run. `/dv routes recalc` unlocks and recomputes it.
+ * so nobody's route changes mid-run. `/dungeonroutes recalc` unlocks and recomputes it.
  */
 object RouteState {
     @Volatile
@@ -24,11 +24,11 @@ object RouteState {
     var locked = false
         private set
 
-    /** Devonian room objects by planner id, for live progress (checkmarks). */
+    /** Scanner room objects by planner id, for live progress (checkmarks). */
     @Volatile
     private var source: Map<Int, DungeonRoom> = emptyMap()
 
-    /** Planner id of a Devonian room: grid index of its top-left-most cell. Same on every client. */
+    /** Planner id of a scanned room: grid index of its top-left-most cell. Same on every client. */
     fun idOf(room: DungeonRoom): Int? {
         val cells = room.comps.map { (it.cx / 2) to (it.cz / 2) }
         if (cells.isEmpty()) return null
@@ -48,7 +48,7 @@ object RouteState {
     fun unlock() { locked = false }
 
     fun update(settings: PlannerSettings) {
-        // A new run (Devonian resets `started` on world change) unlocks the previous plan.
+        // A new run (`started` resets on world change) unlocks the previous plan.
         if (locked && !Dungeons.started.value) locked = false
         if (locked) return
         val (rooms, adjacency, src) = snapshot()
@@ -158,7 +158,7 @@ object RouteState {
             adjacency.getOrPut(b) { mutableSetOf() }.add(a)
         }
 
-        // Doors Devonian already knows about.
+        // Doors the scanner already knows about.
         for (door in DungeonScanner.doors.toList()) {
             if (door == null) continue
             val linked = door.comp.toComponent().getNeighboringRooms()
@@ -168,7 +168,7 @@ object RouteState {
             if (linked.size == 2) link(linked[0], linked[1])
         }
 
-        // Devonian's world scan can miss wither/blood doors until they show up on the map item, which only
+        // The world scan can miss wither/blood doors until they show up on the map item, which only
         // happens once someone gets near them. Check the gap between every pair of neighbouring rooms ourselves:
         // between two rooms the gap is empty air unless there is a door in it.
         for (gz in 0 until 6) for (gx in 0 until 6) {

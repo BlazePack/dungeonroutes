@@ -1,14 +1,12 @@
 package com.github.blazepack.dungeonroutes.features
 
 import com.github.blazepack.dungeonroutes.route.*
-import com.github.synnerz.devonian.api.ChatUtils
-import com.github.synnerz.devonian.api.Party
-import com.github.synnerz.devonian.api.dungeon.Dungeons
-import com.github.synnerz.devonian.api.dungeon.FloorType
-import com.github.synnerz.devonian.api.events.ChatChannelEvent
-import com.github.synnerz.devonian.api.events.ClientThreadServerTickEvent
-import com.github.synnerz.devonian.api.events.WorldChangeEvent
-import com.github.blazepack.dungeonroutes.boot.RouteGuideFeature
+import com.github.blazepack.dungeonroutes.dungeon.Dungeons
+import com.github.blazepack.dungeonroutes.dungeon.FloorType
+import com.github.blazepack.dungeonroutes.util.ChatUtils
+import com.github.blazepack.dungeonroutes.util.Party
+import com.github.blazepack.dungeonroutes.util.PartyChatEvent
+import com.github.blazepack.dungeonroutes.util.Location
 
 /**
  * HUD that tells you which rooms are yours, in order, ticking them off as they get cleared.
@@ -16,7 +14,7 @@ import com.github.blazepack.dungeonroutes.boot.RouteGuideFeature
 object RouteGuide {
     private val F: RouteGuideFeature get() = RouteGuideFeature
 
-    /** Run type picked by the party leader (received through party chat or set with /dv routes mode). */
+    /** Run type picked by the party leader (received through party chat or set with /dungeonroutes mode). */
     var partyRunType: RunType? = null
     private var broadcastThisRun = false
 
@@ -162,7 +160,7 @@ object RouteGuide {
         }
     }
 
-    /** `/dv routes [show|recalc|announce|mode <auto|m|ma|mah>]` and `/dungeonroutes <same>`. */
+    /** `/dungeonroutes [show|recalc|announce|mode <auto|m|ma|mah>]`. */
     fun command(words: List<String>): Int {
         when (words.getOrNull(0)?.lowercase()) {
             "recalc" -> {
@@ -175,7 +173,7 @@ object RouteGuide {
             "mode" -> {
                 val arg = words.getOrNull(1)?.lowercase()
                 if (arg == null) {
-                    ChatUtils.sendMessage("&bRoute Guide: run type is &f${effectiveRunType().label}&7. Use &f/dv routes mode <auto|m|ma|mah>", true)
+                    ChatUtils.sendMessage("&bRoute Guide: run type is &f${effectiveRunType().label}&7. Use &f/dungeonroutes mode <auto|m|ma|mah>", true)
                 } else if (arg == "auto") {
                     applyRunType(null, "you")
                     if (Party.isLeader) broadcastRunType(floorDefault())
@@ -209,6 +207,7 @@ object RouteGuide {
         set(v) { partyRunType = v?.let { RunType.byCode(it) } }
 
     private var ticks = 0
+    private var lastCode = ""
 
     /** Recompute twice a second until the plan is locked, so the route is ready as soon as the map is scanned. */
     fun tickPlan() {
@@ -227,26 +226,27 @@ object RouteGuide {
         }
     }
 
-    private var lastCode = ""
+    fun onTick() {
+        if (Location.area != "catacombs") return
+        tickPlan()
+        if (ticks % 10 == 0) F.setLines(buildLines())
+    }
 
-    fun onEvent(event: Any) {
-        when (event) {
-            is ClientThreadServerTickEvent -> {
-                tickPlan()
-                F.setLines(buildLines())
-            }
-            is WorldChangeEvent -> {
-                RouteState.reset()
-                broadcastThisRun = false
-            }
-            is ChatChannelEvent.PartyChatEvent -> {
-                val (code) = event.matchesUserMessage(runTypeRegex) ?: return
-                if (event.name.equals(RouteState.selfName(), ignoreCase = true)) return
-                val t = RunType.byCode(code) ?: return
-                applyRunType(t, event.name)
-            }
-            // A run type from an old party shouldn't leak into the next one.
-            is Party.PartyLeaveEvent -> partyRunType = null
-        }
+    fun onWorldChange() {
+        RouteState.reset()
+        broadcastThisRun = false
+        lastCode = ""
+    }
+
+    fun onPartyChat(event: PartyChatEvent) {
+        val (code) = event.matchesUserMessage(runTypeRegex) ?: return
+        if (event.name.equals(RouteState.selfName(), ignoreCase = true)) return
+        val t = RunType.byCode(code) ?: return
+        applyRunType(t, event.name)
+    }
+
+    /** A run type from an old party shouldn't leak into the next one. */
+    fun onPartyLeave() {
+        partyRunType = null
     }
 }

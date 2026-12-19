@@ -1,7 +1,5 @@
 package com.github.blazepack.dungeonroutes.boot
 
-import com.github.synnerz.devonian.Devonian
-import com.github.synnerz.devonian.features.dungeons.map.DungeonMapRenderData
 import com.mojang.brigadier.StringReader
 import com.mojang.brigadier.arguments.StringArgumentType
 import com.mojang.brigadier.exceptions.CommandSyntaxException
@@ -12,17 +10,21 @@ import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallba
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands.argument
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLevelEvents
+import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents
+import net.minecraft.client.gui.GuiGraphicsExtractor
+import net.minecraft.network.protocol.Packet
 import net.fabricmc.loader.api.FabricLoader
 import net.minecraft.network.chat.Component
 import org.slf4j.LoggerFactory
-import java.awt.image.BufferedImage
 import java.nio.file.Path
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * The loader: Fabric's entrypoint. It registers every hook once (Devonian features, mixin callbacks, the
+ * The loader: Fabric's entrypoint. It registers every hook once (Fabric events, mixin callbacks, the
  * `/dungeonroutes` command) and forwards each one to the current [RoutesModule]. `/dungeonroutes update`
  * replaces that module with the one from a newer jar while the game runs.
  *
@@ -47,30 +49,31 @@ object Boot : ClientModInitializer {
     @Volatile
     private var module: RoutesModule? = null
     private var childLoader: ModuleClassLoader? = null
-    private var featuresAdded = false
 
     override fun onInitializeClient() {
         ensureModule()
         Updater.init()
         registerCommands()
         ClientPlayConnectionEvents.JOIN.register { _, _, _ -> Updater.onJoin() }
+        ClientTickEvents.END_CLIENT_TICK.register { call("tick", Unit) { m -> m.onTick() } }
+        ClientLevelEvents.AFTER_CLIENT_LEVEL_CHANGE.register { _, _ -> call("world change", Unit) { m -> m.onWorldChange() } }
+        ClientReceiveMessageEvents.ALLOW_GAME.register { message, overlay ->
+            call("chat", Unit) { m -> m.onChat(message, overlay) }
+            true
+        }
         log.info("Dungeon Routes {} loaded", startVersion)
     }
 
-    /** Called from a mixin right before Devonian initialises its features, so ours show up in /dv. */
+    /** From the HUD mixin. */
     @JvmStatic
-    fun preInit() {
-        ensureModule()
-        if (featuresAdded) return
-        featuresAdded = true
-        Devonian.addFeatureInstance(RouteGuideFeature)
-        Devonian.addFeatureInstance(MapOverlayFeature)
-        Devonian.addFeatureInstance(ModCheckFeature)
+    fun renderHud(ctx: GuiGraphicsExtractor) {
+        call("hud render", Unit) { it.onRenderHud(ctx) }
     }
 
+    /** From the connection mixin, on the network thread. */
     @JvmStatic
-    fun paintMap(img: BufferedImage?, param: DungeonMapRenderData) {
-        call("map paint", Unit) { it.paintMap(img, param) }
+    fun packet(packet: Packet<*>) {
+        call("packet", Unit) { it.onPacket(packet) }
     }
 
     @Synchronized
@@ -104,8 +107,6 @@ object Boot : ClientModInitializer {
             fallback
         }
     }
-
-    fun event(source: String, event: Any) = call("$source ${event.javaClass.simpleName}", Unit) { it.onEvent(source, event) }
 
     // ---- live swap ----
 

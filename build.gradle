@@ -14,8 +14,6 @@ base {
 
 repositories {
 	mavenCentral()
-	maven { url = "https://api.modrinth.com/maven" }
-	maven { url = "https://jitpack.io" }
 	maven { url = "https://repo.hypixel.net/repository/Hypixel/" }
 }
 
@@ -25,12 +23,6 @@ dependencies {
 	implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
 	implementation "net.fabricmc:fabric-language-kotlin:${project.fabric_kotlin_version}"
 	compileOnly "net.hypixel:mod-api:1.0.1"
-
-	if (project.hasProperty("devonian_jar")) {
-		compileOnly files(project.property("devonian_jar"))
-	} else {
-		compileOnly "maven.modrinth:devonian:${project.devonian_version}"
-	}
 
 	testImplementation "org.jetbrains.kotlin:kotlin-test"
 }
