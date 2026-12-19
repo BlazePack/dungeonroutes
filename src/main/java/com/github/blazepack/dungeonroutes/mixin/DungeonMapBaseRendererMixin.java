@@ -1,6 +1,6 @@
 package com.github.blazepack.dungeonroutes.mixin;
 
-import com.github.blazepack.dungeonroutes.features.MapOverlay;
+import com.github.blazepack.dungeonroutes.boot.Boot;
 import com.github.synnerz.devonian.features.dungeons.map.DungeonMapBaseRenderer;
 import com.github.synnerz.devonian.features.dungeons.map.DungeonMapRenderData;
 import org.spongepowered.asm.mixin.Mixin;
@@ -21,7 +21,7 @@ public class DungeonMapBaseRendererMixin {
     )
     private void dungeonroutes$paintRoutes(BufferedImage img, DungeonMapRenderData param, CallbackInfoReturnable<BufferedImage> cir) {
         try {
-            MapOverlay.paint(cir.getReturnValue(), param);
+            Boot.paintMap(cir.getReturnValue(), param);
         } catch (Throwable ignored) {
             // never break Devonian's map because of us
         }

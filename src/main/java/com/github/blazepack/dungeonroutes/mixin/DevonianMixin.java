@@ -1,6 +1,6 @@
 package com.github.blazepack.dungeonroutes.mixin;
 
-import com.github.blazepack.dungeonroutes.DungeonRoutes;
+import com.github.blazepack.dungeonroutes.boot.Boot;
 import com.github.synnerz.devonian.Devonian;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -11,6 +11,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public class DevonianMixin {
     @Inject(method = "onInitializeClient", at = @At("HEAD"), remap = false)
     private void dungeonroutes$preInit(CallbackInfo ci) {
-        DungeonRoutes.INSTANCE.preInit();
+        Boot.preInit();
     }
 }
