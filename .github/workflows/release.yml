@@ -3,6 +3,8 @@ name: Release
 on:
   push:
     tags: ["v*"]
+  release:
+    types: [published]
   workflow_dispatch:
 
 permissions:
@@ -32,6 +34,7 @@ jobs:
         with:
           name: Dungeon Routes ${{ github.ref_name }}
           body_path: RELEASE_NOTES.md
+          tag_name: ${{ github.ref_name }}
           files: |
             build/libs/dungeonroutes-mc26.3-*.jar
             build/libs/dungeonroutes-mc26.2-*.jar
