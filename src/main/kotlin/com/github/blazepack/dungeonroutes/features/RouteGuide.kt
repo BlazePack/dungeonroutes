@@ -67,6 +67,7 @@ object RouteGuide {
             lines.add("&7${plan.error}")
             return lines
         }
+        if (RouteState.bloodSource == RouteState.BloodSource.GUESS) lines.add("&7Blood not seen yet: best guess")
 
         val mine = plan.routeFor(RouteState.selfName())
         if (mine == null) {

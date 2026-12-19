@@ -7,6 +7,7 @@ import com.github.blazepack.dungeonroutes.dungeon.DungeonRoom
 import com.github.blazepack.dungeonroutes.dungeon.DungeonScanner
 import com.github.blazepack.dungeonroutes.dungeon.Dungeons
 import com.github.blazepack.dungeonroutes.dungeon.mapEnums.CheckmarkTypes
+import com.github.blazepack.dungeonroutes.dungeon.mapEnums.DoorTypes
 import com.github.blazepack.dungeonroutes.dungeon.mapEnums.RoomTypes
 import com.github.blazepack.dungeonroutes.util.WorldUtils
 
@@ -56,7 +57,7 @@ object RouteState {
         plan = RoutePlanner.plan(rooms, adjacency, players(), settings)
 
         val scanDone = DungeonScanner.availablePos.isEmpty()
-        if (plan.error == null && scanDone && Dungeons.started.value) {
+        if (plan.error == null && scanDone && Dungeons.started.value && bloodSource != BloodSource.GUESS) {
             locked = true
             lockListeners.forEach { it(plan) }
         }
@@ -65,6 +66,7 @@ object RouteState {
     // ---- progress ----
 
     fun isDone(step: RouteStep): Boolean {
+        if (step.duty == Duty.BLOOD_RUSH && step.room.kind == RoomKind.BLOOD) return Dungeons.bloodCleared.value
         val room = source[step.room.id] ?: return false
         return when (step.duty) {
             Duty.BLOOD_RUSH ->
@@ -151,7 +153,7 @@ object RouteState {
             )
         }
 
-        val adjacency = HashMap<Int, MutableSet<Int>>()
+        val adjacency: MutableMap<Int, MutableSet<Int>> = HashMap()
         fun link(a: Int, b: Int) {
             if (a == b) return
             adjacency.getOrPut(a) { mutableSetOf() }.add(b)
@@ -189,6 +191,98 @@ object RouteState {
             }
         }
 
+        inferBlood(rooms, adjacency, slots, idByRoom)
+
         return Snapshot(rooms, adjacency, src)
+    }
+
+    /**
+     * How the Blood room was found for the current plan. The scanner only names a room once it has read the
+     * room's blocks, and Hypixel doesn't give the Blood room's insides away until its door opens, so its
+     * name usually arrives late (when the map item turns it red). Until then we work it out ourselves.
+     */
+    enum class BloodSource { SCANNED, BLOOD_DOOR, GUESS }
+
+    @Volatile
+    var bloodSource: BloodSource? = null
+        private set
+
+    private fun inferBlood(
+        rooms: MutableList<RouteRoom>,
+        adjacency: MutableMap<Int, MutableSet<Int>>,
+        slots: List<DungeonRoom?>,
+        idByRoom: Map<DungeonRoom, Int>,
+    ) {
+        bloodSource = null
+        if (rooms.any { it.kind == RoomKind.BLOOD }) {
+            bloodSource = BloodSource.SCANNED
+            return
+        }
+        val byId = rooms.associateBy { it.id }
+        val entranceId = rooms.firstOrNull { it.kind == RoomKind.ENTRANCE }?.id
+
+        fun markBlood(id: Int, src: BloodSource) {
+            val i = rooms.indexOfFirst { it.id == id }
+            if (i < 0) return
+            rooms[i] = rooms[i].copy(name = "Blood", kind = RoomKind.BLOOD)
+            bloodSource = src
+        }
+
+        // 1) The blood door (red terracotta) is in the world from the start, and the scanner reads its type as
+        //    soon as its chunk is in range. Blood is the room behind it: the one that isn't on our side.
+        for (door in DungeonScanner.doors.toList()) {
+            if (door == null) continue
+            if (door.type != DoorTypes.BLOOD && !door.wasBlood) continue
+            val cells = door.comp.toComponent().getNeighboringRooms().filter { it.x in 0..10 && it.z in 0..10 }
+            if (cells.size != 2) continue
+            val ids = cells.map { c ->
+                val room = slots.getOrNull(c.getRoomIdx())
+                val id = room?.let { idByRoom[it] }
+                if (id != null) id else {
+                    // Nothing scanned there yet: add a placeholder 1x1 room so the planner can route to it.
+                    val gx = c.x / 2
+                    val gz = c.z / 2
+                    val nid = gz * 6 + gx
+                    if (byId[nid] == null && rooms.none { it.id == nid })
+                        rooms.add(RouteRoom(nid, "Blood", RoomKind.UNKNOWN, 1, 0, gx, gz))
+                    nid
+                }
+            }
+            val (a, b) = ids
+            adjacency.getOrPut(a) { mutableSetOf() }.add(b)
+            adjacency.getOrPut(b) { mutableSetOf() }.add(a)
+            fun score(id: Int): Int {
+                val r = rooms.first { it.id == id }
+                var s = 0
+                if (r.kind == RoomKind.ENTRANCE) s -= 100
+                if (r.kind == RoomKind.UNKNOWN) s += 10 // not identified yet: Blood is never identified early
+                if (r.size == 1) s += 5
+                s -= (adjacency[id]?.size ?: 0) // Blood has only the one door
+                return s
+            }
+            markBlood(if (score(a) >= score(b)) a else b, BloodSource.BLOOD_DOOR)
+            return
+        }
+
+        // 2) No blood door seen yet: Blood is a 1x1 dead end that hasn't been identified. Take the one furthest
+        //    from the Entrance (the usual layout). The plan isn't locked while this is only a guess.
+        if (entranceId == null) return
+        val dist = HashMap<Int, Int>()
+        val queue = ArrayDeque<Int>()
+        dist[entranceId] = 0
+        queue.add(entranceId)
+        while (queue.isNotEmpty()) {
+            val cur = queue.removeFirst()
+            for (n in adjacency[cur] ?: emptySet()) {
+                if (n in dist) continue
+                dist[n] = dist[cur]!! + 1
+                queue.add(n)
+            }
+        }
+        val guess = rooms
+            .filter { it.kind == RoomKind.UNKNOWN && it.size == 1 && (adjacency[it.id]?.size ?: 0) == 1 && it.id in dist }
+            .maxByOrNull { dist[it.id]!! }
+            ?: return
+        markBlood(guess.id, BloodSource.GUESS)
     }
 }
