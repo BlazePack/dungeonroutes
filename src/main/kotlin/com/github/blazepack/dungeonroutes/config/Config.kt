@@ -20,7 +20,9 @@ import java.nio.file.StandardCopyOption
 object Config {
     private val log = LoggerFactory.getLogger("dungeonroutes")
     private val gson = GsonBuilder().setPrettyPrinting().create()
-    private val file: Path get() = FabricLoader.getInstance().configDir.resolve("dungeonroutes.json")
+    /** For tests. */
+    internal var fileOverride: Path? = null
+    private val file: Path get() = fileOverride ?: FabricLoader.getInstance().configDir.resolve("dungeonroutes.json")
 
     private var data = JsonObject()
     private var loaded = false
@@ -31,9 +33,22 @@ object Config {
     val categories = linkedMapOf<String, MutableList<Setting<*>>>()
     val features = mutableListOf<Feature>()
 
+    /**
+     * Saved before v0.4.1, when every slider was loaded too early (before its min/max were set) and saved back
+     * as 0. Slider values from such a file are ignored, so everyone gets the defaults back.
+     */
+    private const val VERSION = 2
+    internal var ignoreSavedSliders = false
+        private set
+
+    /** Adds a setting to the lists. Its saved value is loaded by [loadIfReady] once the setting is fully built. */
     fun register(s: Setting<*>) {
         settings.add(s)
         categories.getOrPut(s.category) { mutableListOf() }.add(s)
+    }
+
+    /** Called at the end of each setting class's constructor, after all its fields (min, max, options) are set. */
+    fun loadIfReady(s: Setting<*>) {
         if (loaded) s.load(data)
     }
 
@@ -43,6 +58,12 @@ object Config {
         } catch (e: Exception) {
             log.warn("Dungeon Routes: can't read {}, using defaults", file, e)
             JsonObject()
+        }
+        val version = data.get("configVersion")?.takeIf { it.isJsonPrimitive }?.asInt ?: 1
+        ignoreSavedSliders = version < VERSION
+        if (version != VERSION) {
+            data.addProperty("configVersion", VERSION)
+            markDirty()
         }
         loaded = true
         settings.forEach { it.load(data) }
@@ -119,6 +140,8 @@ abstract class Setting<T>(
     }
 
     init {
+        // Only lists it: the subclass's own fields aren't set yet, so loading here would read min/max/options
+        // as 0/null. Each subclass calls Config.loadIfReady(this) from its own init block instead.
         @Suppress("LeakingThis")
         Config.register(this)
     }
@@ -126,6 +149,7 @@ abstract class Setting<T>(
 
 class Switch(key: String, default: Boolean, description: String?, displayName: String?, category: String, subcategory: String, parent: Setting<Boolean>?) :
     Setting<Boolean>(key, default, description, displayName, category, subcategory, parent) {
+    init { Config.loadIfReady(this) }
     override fun read(e: JsonElement) = e.asBoolean
     override fun write(v: Boolean) = JsonPrimitive(v)
     fun toggle() = set(!get())
@@ -135,7 +159,8 @@ class DecimalSlider(
     key: String, default: Double, val min: Double, val max: Double,
     description: String?, displayName: String?, category: String, subcategory: String, parent: Setting<Boolean>?,
 ) : Setting<Double>(key, default, description, displayName, category, subcategory, parent) {
-    override fun read(e: JsonElement) = e.asDouble.coerceIn(min, max)
+    init { Config.loadIfReady(this) }
+    override fun read(e: JsonElement) = if (Config.ignoreSavedSliders) null else e.asDouble.coerceIn(min, max)
     override fun write(v: Double) = JsonPrimitive(v)
 }
 
@@ -143,7 +168,8 @@ class IntSlider(
     key: String, default: Int, val min: Int, val max: Int,
     description: String?, displayName: String?, category: String, subcategory: String, parent: Setting<Boolean>?,
 ) : Setting<Int>(key, default, description, displayName, category, subcategory, parent) {
-    override fun read(e: JsonElement) = e.asInt.coerceIn(min, max)
+    init { Config.loadIfReady(this) }
+    override fun read(e: JsonElement) = if (Config.ignoreSavedSliders) null else e.asInt.coerceIn(min, max)
     override fun write(v: Int) = JsonPrimitive(v)
 }
 
@@ -151,6 +177,7 @@ class Selection(
     key: String, default: Int, val options: List<String>,
     description: String?, displayName: String?, category: String, subcategory: String, parent: Setting<Boolean>?,
 ) : Setting<Int>(key, default, description, displayName, category, subcategory, parent) {
+    init { Config.loadIfReady(this) }
     override fun read(e: JsonElement) = e.asInt.takeIf { it in options.indices }
     override fun write(v: Int) = JsonPrimitive(v)
     fun getCurrent(): String = options.getOrElse(get()) { options[0] }
@@ -158,6 +185,7 @@ class Selection(
 
 class ColorPicker(key: String, default: Int, description: String?, displayName: String?, category: String, subcategory: String, parent: Setting<Boolean>?) :
     Setting<Int>(key, default, description, displayName, category, subcategory, parent) {
+    init { Config.loadIfReady(this) }
     private var color = Color(default, true)
     override fun read(e: JsonElement) = e.asInt
     override fun write(v: Int) = JsonPrimitive(v)
@@ -169,6 +197,7 @@ class ColorPicker(key: String, default: Int, description: String?, displayName: 
 
 class TextInput(key: String, default: String, description: String?, displayName: String?, category: String, subcategory: String, parent: Setting<Boolean>?) :
     Setting<String>(key, default, description, displayName, category, subcategory, parent) {
+    init { Config.loadIfReady(this) }
     override fun read(e: JsonElement): String = e.asString
     override fun write(v: String) = JsonPrimitive(v)
 }
@@ -178,6 +207,7 @@ class Button(
     val onClick: () -> Unit, val buttonTitle: String,
     description: String?, displayName: String?, category: String, subcategory: String, parent: Setting<Boolean>?,
 ) : Setting<Unit>("button\$" + (displayName ?: buttonTitle), Unit, description, displayName ?: buttonTitle, category, subcategory, parent) {
+    init { Config.loadIfReady(this) }
     override fun read(e: JsonElement): Unit? = null
     override fun write(v: Unit): JsonElement? = null
 }
@@ -185,6 +215,7 @@ class Button(
 /** "Move" button in the settings screen that opens the HUD editor. */
 class EditHudButton(val hud: HudFeature, category: String, subcategory: String, parent: Setting<Boolean>?) :
     Setting<Unit>("edithud\$" + hud.configName, Unit, "Drag to move, scroll to resize.", "Move / Resize", category, subcategory, parent) {
+    init { Config.loadIfReady(this) }
     override fun read(e: JsonElement): Unit? = null
     override fun write(v: Unit): JsonElement? = null
 }
