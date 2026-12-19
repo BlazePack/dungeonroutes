@@ -1,9 +1,10 @@
 package com.github.blazepack.dungeonroutes.boot
 
-import com.github.synnerz.devonian.features.dungeons.map.DungeonMapRenderData
 import com.mojang.brigadier.CommandDispatcher
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource
-import java.awt.image.BufferedImage
+import net.minecraft.client.gui.GuiGraphicsExtractor
+import net.minecraft.network.chat.Component
+import net.minecraft.network.protocol.Packet
 
 /**
  * Everything the loader asks of the swappable part of the mod. Implemented by `RoutesModuleImpl`, which
@@ -13,7 +14,7 @@ interface RoutesModule {
     /** Called once, before any other call, on the client thread. */
     fun start(version: String)
 
-    /** Called once when this module is replaced. Stop scheduled work; listeners in the loader just stop calling us. */
+    /** Called once when this module is replaced. */
     fun stop()
 
     /** State handed to the next module on a live update. */
@@ -21,17 +22,20 @@ interface RoutesModule {
 
     fun importState(state: Map<String, String>)
 
-    /** A Devonian event forwarded by one of the loader's features; [source] is one of [Sources]. */
-    fun onEvent(source: String, event: Any)
+    /** End of every client tick. */
+    fun onTick()
 
-    /** Paint on Devonian's dungeon map image (called from the map renderer mixin). */
-    fun paintMap(img: BufferedImage?, param: DungeonMapRenderData)
+    /** While the HUD is drawn (after the boss bar, before chat). */
+    fun onRenderHud(ctx: GuiGraphicsExtractor)
 
-    /** A `/dv <name>` subcommand registered by the loader. */
-    fun dvCommand(name: String, args: List<Any>): Int
+    /** Every packet from the server, on the network thread, before the game handles it. Must be quick. */
+    fun onPacket(packet: Packet<*>)
 
-    /** Example lines for Devonian's HUD editor. */
-    fun hudEditText(): List<String>
+    /** A chat message ([overlay] = action bar) from the server. */
+    fun onChat(message: Component, overlay: Boolean)
+
+    /** The client joined a different world (including leaving to the menu). */
+    fun onWorldChange()
 
     /**
      * The module's own `/dungeonroutes ...` commands, rooted at the literal `dungeonroutes`. The loader

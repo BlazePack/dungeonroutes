@@ -1,6 +1,5 @@
 package com.github.blazepack.dungeonroutes.boot
 
-import com.github.synnerz.devonian.api.ChatUtils
 import com.google.gson.GsonBuilder
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
@@ -108,7 +107,10 @@ object Updater {
         runCatching { UpdateConfig.load() }
     }
 
-    private fun chat(msg: String) = ChatUtils.sendMessage("&b[Dungeon Routes] &r$msg")
+    private fun chat(msg: String) {
+        val text = net.minecraft.network.chat.Component.literal("&b[Dungeon Routes] &r$msg".replace(Regex("&(?=[0-9a-fk-or])"), "§"))
+        Minecraft.getInstance().execute { Minecraft.getInstance().player?.sendSystemMessage(text) }
+    }
 
     private fun background(name: String, block: () -> Unit) {
         Thread.ofVirtual().name("dungeonroutes-$name").start {

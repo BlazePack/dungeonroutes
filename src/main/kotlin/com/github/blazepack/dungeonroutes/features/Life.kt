@@ -1,11 +1,11 @@
 package com.github.blazepack.dungeonroutes.features
 
-import com.github.synnerz.devonian.api.Scheduler
+import com.github.blazepack.dungeonroutes.util.Scheduler
 import org.slf4j.LoggerFactory
 
 /**
- * Whether this copy of the module is the running one. Devonian's scheduler can't cancel tasks, so after a
- * live update the old module's pending tasks still fire; they check [active] and do nothing.
+ * Whether this copy of the module is the running one. After a live update the old module stops getting
+ * ticks, but [active] also guards anything it scheduled.
  */
 object Life {
     private val log = LoggerFactory.getLogger("dungeonroutes")

@@ -3,7 +3,7 @@
   "id": "dungeonroutes",
   "version": "${version}",
   "name": "Dungeon Routes",
-  "description": "Devonian addon: tells each player which dungeon rooms to clear based on their class, and checks Party Finder joiners for the mod.",
+  "description": "Dungeon map (based on Devonian's) that tells each player which rooms to clear based on their class, and checks Party Finder joiners for the mod.",
   "authors": ["BlazePack"],
   "license": "GPL-3.0",
   "environment": "client",
@@ -16,7 +16,10 @@
     "minecraft": "~${minecraft_version}-",
     "java": ">=25",
     "fabric-api": "*",
-    "fabric-language-kotlin": "*",
-    "devonian": "*"
-  }
+    "fabric-language-kotlin": "*"
+  },
+  "suggests": {
+    "hypixel-mod-api": "*"
+  },
+  "contributors": ["Synnerz and the Devonian contributors (dungeon map and scanner, GPL-3.0)"]
 }

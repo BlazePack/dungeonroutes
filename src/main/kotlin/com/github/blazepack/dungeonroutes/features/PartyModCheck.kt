@@ -1,18 +1,17 @@
 package com.github.blazepack.dungeonroutes.features
 
-import com.github.synnerz.devonian.api.ChatUtils
-import com.github.synnerz.devonian.api.Party
-import com.github.synnerz.devonian.Devonian
-import com.github.synnerz.devonian.api.events.ChatChannelEvent
-import com.github.synnerz.devonian.api.events.ChatEvent
-import com.github.blazepack.dungeonroutes.boot.ModCheckFeature
+import com.github.blazepack.dungeonroutes.util.ChatEvent
+import com.github.blazepack.dungeonroutes.util.ChatUtils
+import com.github.blazepack.dungeonroutes.util.Party
+import com.github.blazepack.dungeonroutes.util.PartyChatEvent
+import net.minecraft.client.Minecraft
 import kotlin.random.Random
 
 /**
  * Tells the party leader whether players who join have Dungeon Routes, and can kick the ones who don't.
  *
  * How it knows: every copy of the mod says a short line in party chat when its player joins a party
- * ("[Routes] ✔ ..."), and answers when someone runs `/dv routes check`. If a joiner stays silent past the
+ * ("[Routes] ✔ ..."), and answers when someone runs `/dungeonroutes check`. If a joiner stays silent past the
  * wait time, they don't have the mod (or it is turned off).
  */
 object PartyModCheck {
@@ -33,7 +32,7 @@ object PartyModCheck {
     private var generation = 0
     private var lastHello = 0L
 
-    private fun selfName() = Devonian.minecraft.player?.name?.string ?: ""
+    private fun selfName() = Minecraft.getInstance().player?.name?.string ?: ""
 
     fun hasMod(name: String) = name.lowercase() in verified
 
@@ -77,36 +76,32 @@ object PartyModCheck {
         if (F.SETTING_WARN.get() && (wasPending || isNew)) ChatUtils.sendMessage("&a✔ $name has Dungeon Routes", true)
     }
 
-    /** `/dv routescheck` and `/dungeonroutes check`: ask everyone in the party whether they have the mod. */
+    /** `/dungeonroutes check`: ask everyone in the party whether they have the mod. */
     fun checkParty(): Int {
         if (!Party.inParty) {
             ChatUtils.sendMessage("&cYou're not in a party", true)
             return 0
         }
-        val names = Party.members.keys.mapNotNull { Devonian.minecraft.connection?.getPlayerInfo(it)?.profile?.name }
-            .filter { !it.equals(selfName(), ignoreCase = true) }
+        val names = Party.members.filter { !it.equals(selfName(), ignoreCase = true) }
         names.forEach { onJoiner(it) }
         ChatUtils.command("pc $PING")
         ChatUtils.sendMessage("&bChecking ${names.size} party member(s) for Dungeon Routes…", true)
         return 1
     }
 
-    fun onEvent(event: Any) {
-        when (event) {
-            is ChatEvent -> {
-                val msg = event.message
-                pfJoinRegex.matchEntire(msg)?.let { onJoiner(it.groupValues[1]); return }
-                partyJoinRegex.matchEntire(msg)?.let { onJoiner(it.groupValues[1]); return }
-                if (selfJoinedRegex.matches(msg)) Life.later(30) { sayHello() }
+    fun onChat(event: ChatEvent) {
+        if (event is PartyChatEvent) {
+            if (event.name.equals(selfName(), ignoreCase = true)) return
+            val text = event.userMessage
+            when {
+                text.startsWith("[Routes] ✔") -> onHello(event.name)
+                text.startsWith(PING) -> Life.later(10 + Random.nextInt(40)) { lastHello = 0L; sayHello() }
             }
-            is ChatChannelEvent.PartyChatEvent -> {
-                if (event.name.equals(selfName(), ignoreCase = true)) return
-                val text = event.userMessage
-                when {
-                    text.startsWith("[Routes] ✔") -> onHello(event.name)
-                    text.startsWith(PING) -> Life.later(10 + Random.nextInt(40)) { lastHello = 0L; sayHello() }
-                }
-            }
+            return
         }
+        val msg = event.message
+        pfJoinRegex.matchEntire(msg)?.let { onJoiner(it.groupValues[1]); return }
+        partyJoinRegex.matchEntire(msg)?.let { onJoiner(it.groupValues[1]); return }
+        if (selfJoinedRegex.matches(msg)) Life.later(30) { sayHello() }
     }
 }

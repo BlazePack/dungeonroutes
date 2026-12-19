@@ -1,10 +1,14 @@
-**Dungeon Routes v0.3.0**, an add-on for [Devonian](https://modrinth.com/mod/devonian) 1.38.9.
+**Dungeon Routes v0.4.0**: now a standalone mod with its own dungeon map. Devonian is no longer needed.
 
-Download the jar for your Minecraft version (`mc26.3` or `mc26.2`) and put it in your `mods` folder next to Devonian, Fabric API and Fabric Language Kotlin. Remove the old Dungeon Routes jar.
+Download the `mc26.3` jar and put it in your `mods` folder next to Fabric API and Fabric Language Kotlin. Remove the old Dungeon Routes jar. The [Hypixel Mod API](https://modrinth.com/mod/hypixel-mod-api) mod is optional but recommended (better party detection).
 
-### Changes since v0.2.0
-- **`/dungeonroutes update`**: downloads the newest release and applies it while the game runs, no restart. The jar in `mods/` is replaced when you close the game. Updates that change settings or mixins download and install on the next restart instead. `/dungeonroutes update check` only checks.
-- **`/dungeonroutes` command** with tab completion: `show`, `recalc`, `announce`, `mode`, `check`, `version`. The `/dv routes` commands still work.
-- On the first world join each launch, the mod tells you when a newer version is out (turn off with `checkOnJoin` in `config/dungeonroutes-update.json`).
+### Changes since v0.3.0
+- **Own dungeon map**, copied from Devonian's map (GPL-3.0): same scanner, room names, secret counts, checkmarks, player heads and markers, every style setting and the presets (Default, Doc, Leg, Hypixel/LegalMap/BetterMap/Catlas colours, import/export).
+- **Whole map before the run starts** ("Render Hidden Rooms", on by default).
+- **Routes are drawn inside our map** while it's painted (class tint, class label, your step number, red blood rush path), so they always show up.
+- **Settings screen**: `/dungeonroutes` (or `/dungeonroutes settings`). **HUD editor**: `/dungeonroutes gui` (drag to move, scroll to resize, R to reset).
+- Settings are saved in `config/dungeonroutes.json`. Your old settings from Devonian's `/dv` menu don't carry over.
+- Built for Minecraft 26.3 only.
+- If you still have Devonian installed, turn its dungeon map off so you don't get two maps.
 
-This is the last version you need to install by hand.
+This version changes the loader, so `/dungeonroutes update` from v0.3.0 downloads it and installs it when you close the game.

@@ -32,8 +32,6 @@ jobs:
 
       - name: Build for MC 26.3
         run: ./gradlew build ${{ steps.v.outputs.args }}
-      - name: Build for MC 26.2
-        run: ./gradlew build ${{ steps.v.outputs.args }} -Pminecraft_version=26.2 -Pfabric_version=0.153.0+26.2 -Pdevonian_version=1.38.9-26.2
 
       # The live updater loads the module classes straight from the jar, so they must be plain classes
       # (no jar-in-jar) and the loader, module and data must all be there.
@@ -48,7 +46,9 @@ jobs:
               com/github/blazepack/dungeonroutes/boot/ModuleClassLoader.class \
               com/github/blazepack/dungeonroutes/RoutesModuleImpl.class \
               com/github/blazepack/dungeonroutes/route/RoutePlanner.class \
-              com/github/blazepack/dungeonroutes/mixin/DevonianMixin.class \
+              com/github/blazepack/dungeonroutes/mixin/HudMixin.class \
+              com/github/blazepack/dungeonroutes/map/DungeonMap.class \
+              assets/dungeonroutes/dungeons/rooms.json \
               dungeonroutes.mixins.json \
               fabric.mod.json; do
               grep -q " $f\$" <<< "$list" || { echo "::error::$jar is missing $f"; exit 1; }

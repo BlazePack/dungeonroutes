@@ -8,7 +8,7 @@ import java.nio.file.Path
  * Loads the module classes of a newer jar while the game runs.
  *
  * Child-first for the mod's own classes except the loader (`.boot.`) and the mixins (`.mixin.`), which must
- * stay the ones the game started with. Everything else (Minecraft, Fabric, Devonian, Kotlin, Gson) and the
+ * stay the ones the game started with. Everything else (Minecraft, Fabric, Kotlin, Gson) and the
  * shared [RoutesModule] interface come from the parent.
  */
 class ModuleClassLoader(jar: Path, parent: ClassLoader) :

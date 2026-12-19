@@ -1,41 +1,30 @@
 package com.github.blazepack.dungeonroutes.features
 
-import com.github.synnerz.devonian.api.dungeon.DungeonScanner
-import com.github.synnerz.devonian.api.events.ClientThreadServerTickEvent
-import com.github.synnerz.devonian.api.events.WorldChangeEvent
-import com.github.blazepack.dungeonroutes.boot.MapOverlayFeature
-import com.github.blazepack.dungeonroutes.boot.RouteGuideFeature
-import com.github.synnerz.devonian.features.dungeons.map.DungeonMap
-import com.github.synnerz.devonian.features.dungeons.map.DungeonMapRenderData
+import com.github.blazepack.dungeonroutes.dungeon.DungeonScanner
+import com.github.blazepack.dungeonroutes.map.DungeonMap
+import com.github.blazepack.dungeonroutes.map.DungeonMapRenderData
 import java.awt.BasicStroke
 import java.awt.Color
 import java.awt.Font
+import java.awt.Graphics2D
 import java.awt.RenderingHints
 import java.awt.image.BufferedImage
 import kotlin.math.ceil
 import kotlin.math.max
 
 /**
- * Paints the route split onto Devonian's own dungeon map: each room is tinted with the colour of the class
- * that clears it and labelled with that class (and your step number on your own rooms).
+ * Paints the route split onto the dungeon map: each room is tinted with the colour of the class that clears
+ * it and labelled with that class (and your step number on your own rooms).
  *
- * Called (through the loader) from a mixin at the end of Devonian's map renderer, using the same layout maths it uses, so the
- * tints line up with the map at any size, padding or room-size setting.
+ * Called from the map renderer while it draws the map image, after the rooms and before the room text,
+ * using the same layout maths, so the tints line up at any size, padding or room-size setting.
  */
 object MapOverlay {
     private val F: MapOverlayFeature get() = MapOverlayFeature
 
     private val RUSH = Color(255, 70, 70)
 
-    fun onEvent(event: Any) {
-        // The route HUD normally drives planning; if it's turned off, keep the plan going from here.
-        when (event) {
-            is ClientThreadServerTickEvent -> if (!RouteGuideFeature.isEnabled()) RouteGuide.tickPlan()
-            is WorldChangeEvent -> if (!RouteGuideFeature.isEnabled()) RouteState.reset()
-        }
-    }
-
-    /** Ask Devonian to repaint its map, e.g. after the plan changed. */
+    /** Repaint the map, e.g. after the plan changed. */
     fun refresh() {
         try {
             DungeonMap.redrawMap(DungeonScanner.rooms.toList(), DungeonScanner.doors.toList())
@@ -43,8 +32,8 @@ object MapOverlay {
         }
     }
 
-    fun paint(img: BufferedImage?, param: DungeonMapRenderData) {
-        if (img == null || !F.isEnabled()) return
+    fun paint(g: Graphics2D, img: BufferedImage, param: DungeonMapRenderData) {
+        if (!F.isToggledOn()) return
         val plan = RouteState.plan
         if (plan.error != null) return
         val o = param.options
@@ -72,7 +61,10 @@ object MapOverlay {
         val rushIds = plan.bloodPath.map { it.id }.toSet()
         val bloodRusher = plan.routes.firstOrNull { it.isRusher && it.clearRooms.isEmpty() } ?: plan.routes.firstOrNull { it.isRusher }
 
-        val g = img.createGraphics()
+        val oldStroke = g.stroke
+        val oldFont = g.font
+        val oldAA = g.getRenderingHint(RenderingHints.KEY_ANTIALIASING)
+        val oldTextAA = g.getRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING)
         try {
             g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON)
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
@@ -107,7 +99,7 @@ object MapOverlay {
                 }
 
                 // Blood rush path: thin red frame so rushers can see the way to Blood.
-                if (id in rushIds && !done) {
+                if (id in rushIds && !done && F.SETTING_RUSH_PATH.get()) {
                     g.color = RUSH
                     g.stroke = BasicStroke(max(1f, fw.toFloat() * 0.03f))
                     for ((x, z) in cells) g.drawRect(cellX(x) + 1, cellY(z) + 1, cw - 3, ch - 3)
@@ -120,7 +112,7 @@ object MapOverlay {
                         mine && n != null && F.SETTING_NUMBERS.get() -> "${who.player.role.short} $n"
                         else -> who.player.role.short
                     }
-                    // bottom of the room's lowest-left cell, under Devonian's name / secret count
+                    // bottom of the room's lowest-left cell, under the room name / secret count
                     val (lx, lz) = cells.maxWith(compareBy<Pair<Int, Int>> { it.second }.thenByDescending { it.first })
                     val tx = cellX(lx) + (cw - fm.stringWidth(text)) / 2
                     val ty = cellY(lz) + ch - fm.descent - 2
@@ -131,7 +123,10 @@ object MapOverlay {
                 }
             }
         } finally {
-            g.dispose()
+            g.stroke = oldStroke
+            g.font = oldFont
+            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, oldAA ?: RenderingHints.VALUE_ANTIALIAS_DEFAULT)
+            g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, oldTextAA ?: RenderingHints.VALUE_TEXT_ANTIALIAS_DEFAULT)
         }
     }
 }
