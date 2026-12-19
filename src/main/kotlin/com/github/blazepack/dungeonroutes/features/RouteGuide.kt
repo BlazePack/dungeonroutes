@@ -276,17 +276,28 @@ object RouteGuide : TextHudFeature(
 
     private var ticks = 0
 
+    /** Recompute twice a second until the plan is locked, so the route is ready as soon as the map is scanned. */
+    fun tickPlan() {
+        if (++ticks % 10 != 0) return
+        // The leader shares a non-default run type once per run, before Mort starts it.
+        if (!broadcastThisRun && Party.isLeader && Dungeons.floor != FloorType.None) {
+            broadcastThisRun = true
+            val t = partyRunType ?: configRunType()
+            if (t != null && t != floorDefault()) broadcastRunType(t)
+        }
+        RouteState.update(settings())
+        val code = RouteState.plan.let { if (it.error == null) it.code else "" }
+        if (code != lastCode) {
+            lastCode = code
+            MapOverlay.refresh()
+        }
+    }
+
+    private var lastCode = ""
+
     override fun initialize() {
         on<ClientThreadServerTickEvent> {
-            if (++ticks % 20 == 0) {
-                // The leader shares a non-default run type once per run, before Mort starts it.
-                if (!broadcastThisRun && Party.isLeader && Dungeons.floor != FloorType.None) {
-                    broadcastThisRun = true
-                    val t = partyRunType ?: configRunType()
-                    if (t != null && t != floorDefault()) broadcastRunType(t)
-                }
-                RouteState.update(settings())
-            }
+            tickPlan()
             setLines(buildLines())
         }
 

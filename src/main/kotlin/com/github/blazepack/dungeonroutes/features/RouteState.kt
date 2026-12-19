@@ -1,6 +1,8 @@
 package com.github.blazepack.dungeonroutes.features
 
 import com.github.blazepack.dungeonroutes.route.*
+import com.github.synnerz.devonian.api.WorldUtils
+import com.github.synnerz.devonian.api.dungeon.ComponentPosition
 import com.github.synnerz.devonian.api.dungeon.DungeonClass
 import com.github.synnerz.devonian.api.dungeon.DungeonRoom
 import com.github.synnerz.devonian.api.dungeon.DungeonScanner
@@ -16,13 +18,23 @@ import com.github.synnerz.devonian.api.dungeon.mapEnums.RoomTypes
  * so nobody's route changes mid-run. `/dv routes recalc` unlocks and recomputes it.
  */
 object RouteState {
+    @Volatile
     var plan: RoutePlan = RoutePlan.failed("Not in a dungeon")
         private set
     var locked = false
         private set
 
     /** Devonian room objects by planner id, for live progress (checkmarks). */
+    @Volatile
     private var source: Map<Int, DungeonRoom> = emptyMap()
+
+    /** Planner id of a Devonian room: grid index of its top-left-most cell. Same on every client. */
+    fun idOf(room: DungeonRoom): Int? {
+        val cells = room.comps.map { (it.cx / 2) to (it.cz / 2) }
+        if (cells.isEmpty()) return null
+        val first = cells.minWith(compareBy<Pair<Int, Int>> { it.second }.thenBy { it.first })
+        return first.second * 6 + first.first
+    }
 
     private val lockListeners = mutableListOf<(RoutePlan) -> Unit>()
     fun onLock(cb: (RoutePlan) -> Unit) { lockListeners.add(cb) }
@@ -114,17 +126,16 @@ object RouteState {
 
     private fun snapshot(): Snapshot {
         val slots = DungeonScanner.rooms.toList()
-        val idOf = HashMap<DungeonRoom, Int>()
+        val idByRoom = HashMap<DungeonRoom, Int>()
         val rooms = ArrayList<RouteRoom>()
         val src = HashMap<Int, DungeonRoom>()
 
         for (room in slots.filterNotNull().distinct()) {
-            if (room.comps.isEmpty()) continue
+            val id = idOf(room) ?: continue
             val cells = room.comps.map { (it.cx / 2) to (it.cz / 2) }.distinct()
-            val first = cells.minWith(compareBy<Pair<Int, Int>> { it.second }.thenBy { it.first })
-            val id = first.second * 6 + first.first
+            val first = (id % 6) to (id / 6)
             val kind = kindOf(room.type)
-            idOf[room] = id
+            idByRoom[room] = id
             src[id] = room
             rooms.add(
                 RouteRoom(
@@ -141,16 +152,41 @@ object RouteState {
         }
 
         val adjacency = HashMap<Int, MutableSet<Int>>()
+        fun link(a: Int, b: Int) {
+            if (a == b) return
+            adjacency.getOrPut(a) { mutableSetOf() }.add(b)
+            adjacency.getOrPut(b) { mutableSetOf() }.add(a)
+        }
+
+        // Doors Devonian already knows about.
         for (door in DungeonScanner.doors.toList()) {
             if (door == null) continue
             val linked = door.comp.toComponent().getNeighboringRooms()
                 .mapNotNull { slots.getOrNull(it.getRoomIdx()) }
-                .mapNotNull { idOf[it] }
+                .mapNotNull { idByRoom[it] }
                 .distinct()
-            if (linked.size != 2) continue
-            val (a, b) = linked
-            adjacency.getOrPut(a) { mutableSetOf() }.add(b)
-            adjacency.getOrPut(b) { mutableSetOf() }.add(a)
+            if (linked.size == 2) link(linked[0], linked[1])
+        }
+
+        // Devonian's world scan can miss wither/blood doors until they show up on the map item, which only
+        // happens once someone gets near them. Check the gap between every pair of neighbouring rooms ourselves:
+        // between two rooms the gap is empty air unless there is a door in it.
+        for (gz in 0 until 6) for (gx in 0 until 6) {
+            val a = slots.getOrNull(gz * 6 + gx) ?: continue
+            val idA = idByRoom[a] ?: continue
+            for ((dx, dz) in listOf(1 to 0, 0 to 1)) {
+                val nx = gx + dx
+                val nz = gz + dz
+                if (nx > 5 || nz > 5) continue
+                val b = slots.getOrNull(nz * 6 + nx) ?: continue
+                if (a === b) continue
+                val idB = idByRoom[b] ?: continue
+                if (adjacency[idA]?.contains(idB) == true) continue
+                val doorComp = ComponentPosition(gx * 2 + dx, gz * 2 + dz)
+                val world = doorComp.toWorld()
+                if (!WorldUtils.isChunkLoaded(world.x, world.z)) continue
+                if (DungeonScanner.getHighestY(world.x, world.z) > 0) link(idA, idB)
+            }
         }
 
         return Snapshot(rooms, adjacency, src)

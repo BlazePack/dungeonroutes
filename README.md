@@ -4,8 +4,8 @@ Tells every player in a Catacombs run which rooms to clear, based on their class
 
 ## Install
 1. Have [Devonian](https://modrinth.com/mod/devonian) 1.38.9 + Fabric API + Fabric Language Kotlin.
-2. Drop `release/dungeonroutes-mc26.3-0.1.0.jar` (or the `mc26.2` one) into your `mods` folder.
-3. Settings are in `/dv`: **Dungeons → HUD → Class Route Guide / Class Route Map**, and
+2. Drop `the jar for your MC version from the [latest release](https://github.com/BlazePack/dungeonroutes/releases/latest) into your `mods` folder.
+3. Settings are in `/dv`: **Dungeons → HUD → Class Route Guide**, **Dungeon Map → Markers → Class Routes On Map**, and
    **PartyFinder → Route Guide Mod Check**. They are off by default and marked red (use at your own risk).
 
 ## What it does
@@ -16,7 +16,8 @@ Tells every player in a Catacombs run which rooms to clear, based on their class
   room size, secrets and room type (puzzle/trap/miniboss count extra). Tank/Healer lean to puzzles,
   Berserk/Archer to miniboss and trap rooms.
 - **HUD**: your next room with an arrow, finished rooms ticked off, and one line per teammate.
-- **Route map**: rooms coloured by the class that clears them; your rooms numbered in order; blood path outlined in red.
+- **On Devonian's map**: every room is tinted with the colour of the class that clears it and labelled with that class under the room info (your rooms also get your step number, e.g. `Bers 3`). The blood rush path gets a red frame. Choose tint, label or both in the settings.
+- **Ready at run start**: the plan is built from Devonian's world scan (plus its own door check) as soon as the map loads, not as rooms get explored.
 - **Plan code** (`#1A2B`): everyone with the same map, party and run type gets the same code. If codes differ, someone has different settings.
 
 ## Commands
