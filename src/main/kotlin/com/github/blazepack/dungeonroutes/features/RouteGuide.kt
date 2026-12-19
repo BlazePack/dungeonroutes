@@ -3,90 +3,24 @@ package com.github.blazepack.dungeonroutes.features
 import com.github.blazepack.dungeonroutes.route.*
 import com.github.synnerz.devonian.api.ChatUtils
 import com.github.synnerz.devonian.api.Party
-import com.github.synnerz.devonian.api.Scheduler
 import com.github.synnerz.devonian.api.dungeon.Dungeons
 import com.github.synnerz.devonian.api.dungeon.FloorType
 import com.github.synnerz.devonian.api.events.ChatChannelEvent
 import com.github.synnerz.devonian.api.events.ClientThreadServerTickEvent
-import com.github.synnerz.devonian.api.events.EventBus
-import com.github.synnerz.devonian.api.events.RenderOverlayEvent
 import com.github.synnerz.devonian.api.events.WorldChangeEvent
-import com.github.synnerz.devonian.commands.DevonianCommand
-import com.github.synnerz.devonian.config.Categories
-import com.github.synnerz.devonian.hud.texthud.TextHudFeature
+import com.github.blazepack.dungeonroutes.boot.RouteGuideFeature
 
 /**
  * HUD that tells you which rooms are yours, in order, ticking them off as they get cleared.
  */
-object RouteGuide : TextHudFeature(
-    "dungeonRouteGuide",
-    "Tells each player which rooms to clear based on their class. Mage (and an optional second player) blood rushes, everyone else gets an ordered list of rooms. Uses the full scanned map, including rooms nobody has opened yet.",
-    Categories.DUNGEONS,
-    "catacombs",
-    subcategory = "HUD",
-    displayName = "Class Route Guide",
-    cheeto = true,
-    searchTags = setOf("route", "blood rush", "split", "class"),
-) {
-    private val runTypeOptions = listOf("Auto (by floor)") + RunType.entries.map { it.label }
-
-    private val SETTING_RUN_TYPE = addSelection(
-        "runType",
-        0,
-        runTypeOptions,
-        "Who blood rushes. Auto: M7 = Mage + Archer + Healer, M1-M6 = Mage + Archer, normal floors = Mage. If you are party leader and pick something else, your mod tells the rest of the party so everyone gets the same plan.",
-        "Run Type",
-    )
-    private val SETTING_RUSHER_CLEARS = addSwitch(
-        "rusherClears",
-        false,
-        "Also give the blood rusher a share of rooms (off = they stay at Blood and clear it).",
-        "Blood Rusher Also Clears",
-    )
-    private val SETTING_SECRETS = addSwitch(
-        "countSecrets",
-        true,
-        "Count secrets when balancing how much work each player gets.",
-        "Balance By Secrets",
-    )
-    private val SETTING_AFFINITY = addSwitch(
-        "affinity",
-        true,
-        "Tank/Healer lean towards puzzles, Berserk/Archer towards miniboss and trap rooms.",
-        "Class Preferences",
-    )
-    private val SETTING_MAX_LINES = addIntSlider(
-        "maxLines",
-        8,
-        3, 15,
-        "How many rooms of your route to show at once.",
-        "Rooms Shown",
-    )
-    private val SETTING_TEAM = addSwitch(
-        "teamSummary",
-        true,
-        "Show one line per teammate with what they are doing.",
-        "Show Team Summary",
-    )
-    private val SETTING_CHAT_SUMMARY = addSwitch(
-        "chatSummary",
-        true,
-        "When the run starts, print everyone's route in your chat (only you see it).",
-        "Print Routes In Chat",
-    )
-    private val SETTING_ANNOUNCE = addSwitch(
-        "announce",
-        false,
-        "When the run starts and you are party leader, post each player's route in party chat so players without the mod see it too.",
-        "Announce Routes In Party Chat",
-    )
+object RouteGuide {
+    private val F: RouteGuideFeature get() = RouteGuideFeature
 
     /** Run type picked by the party leader (received through party chat or set with /dv routes mode). */
     var partyRunType: RunType? = null
-        private set
     private var broadcastThisRun = false
 
-    private fun configRunType(): RunType? = SETTING_RUN_TYPE.get().let { if (it <= 0) null else RunType.entries.getOrNull(it - 1) }
+    private fun configRunType(): RunType? = F.SETTING_RUN_TYPE.get().let { if (it <= 0) null else RunType.entries.getOrNull(it - 1) }
 
     fun floorDefault(): RunType = RunType.defaultFor(Dungeons.floor.floorNum, Dungeons.floor.masterMode)
 
@@ -94,9 +28,9 @@ object RouteGuide : TextHudFeature(
 
     fun settings() = PlannerSettings(
         runType = effectiveRunType(),
-        primaryRusherClears = SETTING_RUSHER_CLEARS.get(),
-        secretWeight = if (SETTING_SECRETS.get()) 0.25 else 0.0,
-        useAffinities = SETTING_AFFINITY.get(),
+        primaryRusherClears = F.SETTING_RUSHER_CLEARS.get(),
+        secretWeight = if (F.SETTING_SECRETS.get()) 0.25 else 0.0,
+        useAffinities = F.SETTING_AFFINITY.get(),
     )
 
     private const val RUN_TYPE_TAG = "[Routes] run type:"
@@ -154,7 +88,7 @@ object RouteGuide : TextHudFeature(
                 lines.add("&a✔ All your rooms are done!")
             } else {
                 val from = (nextIdx - 1).coerceAtLeast(0)
-                val shown = steps.subList(from, minOf(steps.size, from + SETTING_MAX_LINES.get()))
+                val shown = steps.subList(from, minOf(steps.size, from + F.SETTING_MAX_LINES.get()))
                 shown.forEachIndexed { i, step ->
                     val idx = from + i
                     val label = "${step.room.name} &8${step.room.gridLabel}${kindTag(step.room.kind)}"
@@ -172,7 +106,7 @@ object RouteGuide : TextHudFeature(
             }
         }
 
-        if (SETTING_TEAM.get()) {
+        if (F.SETTING_TEAM.get()) {
             plan.routes.filter { it.player.name != mine?.player?.name }.forEach { r ->
                 val left = r.steps.count { !RouteState.isDone(it) }
                 val job = if (r.isRusher) "rush${if (r.clearRooms.isNotEmpty()) " + ${r.clearRooms.size}" else ""}" else "${r.clearRooms.size} rooms"
@@ -184,7 +118,7 @@ object RouteGuide : TextHudFeature(
 
     private fun strip(s: String) = s.replace(Regex("&[0-9a-fk-or]"), "")
 
-    override fun getEditText(): List<String> = listOf(
+    fun editText(): List<String> = listOf(
         "&b&lRoute Guide &8#1A2B",
         "&6Bers &7· 6 rooms",
         "&a✔ &7Cathedral B2",
@@ -224,55 +158,55 @@ object RouteGuide : TextHudFeature(
             "[Routes #${plan.code}] ${r.player.role.short} ${r.player.name}: $body".take(250)
         }
         lines.forEachIndexed { i, line ->
-            Scheduler.scheduleTask(20 + i * 25) { ChatUtils.command("pc $line") }
+            Life.later(20 + i * 25) { ChatUtils.command("pc $line") }
         }
     }
 
-    init {
-        DevonianCommand.command.subcommand("routes") { _, args ->
-            val words = (args.getOrNull(0) as? String)?.trim()?.split(Regex("\\s+")) ?: emptyList()
-            when (words.getOrNull(0)?.lowercase()) {
-                "recalc" -> {
-                    RouteState.unlock()
-                    RouteState.update(settings())
-                    ChatUtils.sendMessage("&bRoute Guide: recalculated", true)
-                    printPlan(RouteState.plan)
-                }
-                "announce" -> announcePlan(RouteState.plan)
-                "mode" -> {
-                    val arg = words.getOrNull(1)?.lowercase()
-                    if (arg == null) {
-                        ChatUtils.sendMessage("&bRoute Guide: run type is &f${effectiveRunType().label}&7. Use &f/dv routes mode <auto|m|ma|mah>", true)
-                    } else if (arg == "auto") {
-                        applyRunType(null, "you")
-                        if (Party.isLeader) broadcastRunType(floorDefault())
+    /** `/dv routes [show|recalc|announce|mode <auto|m|ma|mah>]` and `/dungeonroutes <same>`. */
+    fun command(words: List<String>): Int {
+        when (words.getOrNull(0)?.lowercase()) {
+            "recalc" -> {
+                RouteState.unlock()
+                RouteState.update(settings())
+                ChatUtils.sendMessage("&bRoute Guide: recalculated", true)
+                printPlan(RouteState.plan)
+            }
+            "announce" -> announcePlan(RouteState.plan)
+            "mode" -> {
+                val arg = words.getOrNull(1)?.lowercase()
+                if (arg == null) {
+                    ChatUtils.sendMessage("&bRoute Guide: run type is &f${effectiveRunType().label}&7. Use &f/dv routes mode <auto|m|ma|mah>", true)
+                } else if (arg == "auto") {
+                    applyRunType(null, "you")
+                    if (Party.isLeader) broadcastRunType(floorDefault())
+                } else {
+                    val t = RunType.byCode(arg)
+                    if (t == null) {
+                        ChatUtils.sendMessage("&cUnknown run type. Use m (Mage), ma (Mage + Archer) or mah (Mage + Archer + Healer).", true)
                     } else {
-                        val t = RunType.byCode(arg)
-                        if (t == null) {
-                            ChatUtils.sendMessage("&cUnknown run type. Use m (Mage), ma (Mage + Archer) or mah (Mage + Archer + Healer).", true)
-                        } else {
-                            applyRunType(t, "you")
-                            if (Party.isLeader) broadcastRunType(t)
-                            else if (Party.inParty) ChatUtils.sendMessage("&7Only the party leader's choice is shared with the party.", true)
-                        }
+                        applyRunType(t, "you")
+                        if (Party.isLeader) broadcastRunType(t)
+                        else if (Party.inParty) ChatUtils.sendMessage("&7Only the party leader's choice is shared with the party.", true)
                     }
                 }
-                else -> printPlan(RouteState.plan)
             }
-            1
+            else -> printPlan(RouteState.plan)
         }
-            .greedyString("action")
-            .suggest("action", "show", "recalc", "announce", "mode auto", "mode m", "mode ma", "mode mah")
+        return 1
+    }
 
-        // A run type from an old party shouldn't leak into the next one.
-        EventBus.on<Party.PartyLeaveEvent> { partyRunType = null }
-
+    fun start() {
         RouteState.onLock { plan ->
-            if (!isEnabled()) return@onLock
-            if (SETTING_CHAT_SUMMARY.get()) printPlan(plan)
-            if (SETTING_ANNOUNCE.get() && Party.isLeader) announcePlan(plan)
+            if (!F.isEnabled()) return@onLock
+            if (F.SETTING_CHAT_SUMMARY.get()) printPlan(plan)
+            if (F.SETTING_ANNOUNCE.get() && Party.isLeader) announcePlan(plan)
         }
     }
+
+    /** Run type shared by the party leader, kept across a live update. */
+    var partyRunTypeCode: String?
+        get() = partyRunType?.code
+        set(v) { partyRunType = v?.let { RunType.byCode(it) } }
 
     private var ticks = 0
 
@@ -295,26 +229,24 @@ object RouteGuide : TextHudFeature(
 
     private var lastCode = ""
 
-    override fun initialize() {
-        on<ClientThreadServerTickEvent> {
-            tickPlan()
-            setLines(buildLines())
-        }
-
-        on<WorldChangeEvent> {
-            RouteState.reset()
-            broadcastThisRun = false
-        }
-
-        on<ChatChannelEvent.PartyChatEvent> { event ->
-            val (code) = event.matchesUserMessage(runTypeRegex) ?: return@on
-            if (event.name.equals(RouteState.selfName(), ignoreCase = true)) return@on
-            val t = RunType.byCode(code) ?: return@on
-            applyRunType(t, event.name)
-        }
-
-        on<RenderOverlayEvent> {
-            draw(it.ctx)
+    fun onEvent(event: Any) {
+        when (event) {
+            is ClientThreadServerTickEvent -> {
+                tickPlan()
+                F.setLines(buildLines())
+            }
+            is WorldChangeEvent -> {
+                RouteState.reset()
+                broadcastThisRun = false
+            }
+            is ChatChannelEvent.PartyChatEvent -> {
+                val (code) = event.matchesUserMessage(runTypeRegex) ?: return
+                if (event.name.equals(RouteState.selfName(), ignoreCase = true)) return
+                val t = RunType.byCode(code) ?: return
+                applyRunType(t, event.name)
+            }
+            // A run type from an old party shouldn't leak into the next one.
+            is Party.PartyLeaveEvent -> partyRunType = null
         }
     }
 }
