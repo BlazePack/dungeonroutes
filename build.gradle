@@ -1,0 +1,67 @@
+import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
+
+plugins {
+	id "net.fabricmc.fabric-loom" version "${loom_version}"
+	id "org.jetbrains.kotlin.jvm" version "2.3.20"
+}
+
+version = project.mod_version
+group = project.maven_group
+
+base {
+	archivesName = "${project.archives_base_name}-mc${project.minecraft_version}"
+}
+
+repositories {
+	mavenCentral()
+	maven { url = "https://api.modrinth.com/maven" }
+	maven { url = "https://jitpack.io" }
+	maven { url = "https://repo.hypixel.net/repository/Hypixel/" }
+}
+
+dependencies {
+	minecraft "com.mojang:minecraft:${project.minecraft_version}"
+	implementation "net.fabricmc:fabric-loader:${project.loader_version}"
+	implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
+	implementation "net.fabricmc:fabric-language-kotlin:${project.fabric_kotlin_version}"
+	compileOnly "net.hypixel:mod-api:1.0.1"
+
+	if (project.hasProperty("devonian_jar")) {
+		compileOnly files(project.property("devonian_jar"))
+	} else {
+		compileOnly "maven.modrinth:devonian:${project.devonian_version}"
+	}
+
+	testImplementation "org.jetbrains.kotlin:kotlin-test"
+}
+
+processResources {
+	inputs.property "version", project.version
+	inputs.property "minecraft_version", project.minecraft_version
+	filesMatching("fabric.mod.json") {
+		expand "version": inputs.properties.version, "minecraft_version": inputs.properties.minecraft_version
+	}
+}
+
+tasks.withType(JavaCompile).configureEach {
+	it.options.release = 25
+}
+
+tasks.withType(KotlinCompile).configureEach {
+	compilerOptions {
+		jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_25
+	}
+}
+
+java {
+	sourceCompatibility = JavaVersion.VERSION_25
+	targetCompatibility = JavaVersion.VERSION_25
+}
+
+test {
+	useJUnitPlatform()
+}
+
+jar {
+	from("LICENSE")
+}

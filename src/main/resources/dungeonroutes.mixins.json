@@ -1,0 +1,7 @@
+{
+  "required": true,
+  "package": "com.github.blazepack.dungeonroutes.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": ["DevonianMixin"],
+  "injectors": { "defaultRequire": 1 }
+}
